@@ -1,11 +1,122 @@
 ---
-import Welcome from '../components/Welcome.astro';
-import Layout from '../layouts/Layout.astro';
+const response = await fetch(
+  "https://fdnd-agency.directus.app/items/preludefonds_instruments?fields=status,instrument,property,brand,key",
+);
 
-// Welcome to Astro! Wondering what to do next? Check out the Astro documentation at https://docs.astro.build
-// Don't want to use any of this? Delete everything in this file, the `assets`, `components`, and `layouts` directories, and start fresh.
+if (!response.ok) {
+  throw new Error(`Could not load instruments: ${response.status}`);
+}
+
+const result = await response.json();
+const instruments = Array.isArray(result.data) ? result.data : [];
+
+const statusPresentation = {
+  Beschikbaar: {
+    className: "available",
+    icon: "/assets/check-circle.svg",
+  },
+  Uitgeleend: {
+    className: "on-loan",
+    icon: "/assets/do_not_disturb_on.svg",
+  },
+  "In Reperatie": {
+    className: "repair",
+    icon: "/assets/alert-triangle.svg",
+  },
+  "In Reparatie": {
+    className: "repair",
+    icon: "/assets/alert-triangle.svg",
+  },
+};
+
+const rows = instruments.map((instrument) => {
+  const status = instrument.status ?? "";
+  const presentation = statusPresentation[status];
+
+  return {
+    ...instrument,
+    status,
+    statusClass: presentation?.className ?? "unknown",
+    statusIcon: presentation?.icon,
+  };
+});
+
+const statuses = [
+  ...new Set(instruments.map((instrument) => instrument.status).filter(Boolean)),
+].sort();
 ---
 
-<Layout>
-	<Welcome />
-</Layout>
+<div class="page">
+  <header class="filters">
+    <label for="status-filter">Filter op status</label>
+    <select id="status-filter" name="status">
+      <option value="">Alle statussen</option>
+      {statuses.map((status) => <option value={status}>{status}</option>)}
+    </select>
+  </header>
+
+  <main>
+    <section class="table-instrument" aria-label="Instrumenten">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Status</th>
+            <th scope="col">Instrument</th>
+            <th scope="col">Merk</th>
+            <th scope="col">Eigendom van</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          {rows.map((item) => (
+            <tr data-status={item.status}>
+              <td>
+                <div class={`status ${item.statusClass}`}>
+                  {item.statusIcon && <img src={item.statusIcon} alt="" />}
+                  {item.statusIcon ? item.status : <em>Niet beschikbaar</em>}
+                </div>
+              </td>
+              <td>
+                <a href={`/details/${item.key}`}>
+                  {item.instrument ?? "onbekend"}
+                </a>
+              </td>
+              <td>{item.brand ?? "onbekend"}</td>
+              <td>{item.property ?? "onbekend"}</td>
+            </tr>
+          ))}
+
+          <tr id="empty-row" hidden>
+            <td colspan="4">Geen instrumenten gevonden.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+</div>
+
+<script>
+  const statusFilter = document.querySelector("#status-filter");
+  const instrumentRows = document.querySelectorAll("tbody tr[data-status]");
+  const emptyRow = document.querySelector("#empty-row");
+
+  if (statusFilter instanceof HTMLSelectElement && emptyRow instanceof HTMLTableRowElement) {
+    const applyFilter = () => {
+      const selectedStatus = statusFilter.value;
+      let visibleCount = 0;
+
+      instrumentRows.forEach((row) => {
+        const matches =
+          selectedStatus === "" || row.dataset.status === selectedStatus;
+
+        row.hidden = !matches;
+        if (matches) visibleCount++;
+      });
+
+      emptyRow.hidden = visibleCount > 0;
+    };
+
+    statusFilter.addEventListener("change", applyFilter);
+    applyFilter();
+  }
+</script>
